@@ -32,6 +32,32 @@ def lines(s): return [re.sub(r"^[-\u2013\u2022]\s*", "", l).strip() for l in (s 
 
 creds = Credentials.from_authorized_user_file("/root/.hermes/google_token.json")
 creds.refresh(Request())
+
+# Skip the ~100 MB xlsx export when the sheet has not been modified since the last good run.
+# Any Drive error -> fall through to a normal full run. Full run is also forced weekly or with --force.
+import datetime
+STATE = f"{os.path.dirname(os.path.dirname(os.path.abspath(__file__)))}/.sheet_state.json"  # git-ignored
+FULL_EVERY = datetime.timedelta(days=7)
+now = datetime.datetime.now(datetime.timezone.utc)
+mtime = None
+try:
+    mtime = build("drive", "v3", credentials=creds, cache_discovery=False).files() \
+        .get(fileId=SHEET, fields="modifiedTime").execute().get("modifiedTime")
+except Exception as e:
+    print(f"WARN modifiedTime check failed ({type(e).__name__}); doing a full refresh")
+try:
+    st = json.load(open(STATE))
+except Exception:
+    st = {}
+if mtime and "--force" not in sys.argv and st.get("modifiedTime") == mtime:
+    try:
+        age = now - datetime.datetime.fromisoformat(st["last_full"])
+    except Exception:
+        age = FULL_EVERY
+    if age < FULL_EVERY:
+        print(f"No changes (sheet unmodified since {mtime}; skipped export)")
+        sys.exit(0)
+
 vals = build("sheets", "v4", credentials=creds, cache_discovery=False).spreadsheets().values() \
     .get(spreadsheetId=SHEET, range="A1:F500").execute().get("values", [])
 r = requests.get(f"https://docs.google.com/spreadsheets/d/{SHEET}/export?format=xlsx",
@@ -84,4 +110,6 @@ if run("git", "status", "--porcelain").stdout.strip():
     print(f"UPDATED: {len(out)} entries, {len(used)} images")
 else:
     print("No changes")
+if mtime:  # record only after a fully successful run (incl. push)
+    json.dump({"modifiedTime": mtime, "last_full": now.isoformat()}, open(STATE, "w"))
 for w in warn: print("WARN", w)
