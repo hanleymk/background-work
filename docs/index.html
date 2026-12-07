@@ -84,7 +84,7 @@ function parseDate(d){ if(!d) return {t:0,label:''};
   let m=d.match(/^(\d{1,2})\/(\d{1,2})\/(\d{2,4})$/);
   if(m){let y=+m[3]; if(y<100) y+=2000; return {t:Date.UTC(y,m[1]-1,m[2]),label:`${MON[m[1]-1]} ${+m[2]}, ${y}`}}
   if(/^\d{4}$/.test(d)) return {t:Date.UTC(+d,5,1),label:d}; return {t:0,label:d}}
-const CHI=['Chicago Fire','Chicago Med','Chicago PD'];
+const CHI=['Chicago Fire','Chicago Med','Chicago PD','Dark Matter'];
 const cat=e=>CHI.includes(e.title)?e.title:!e.episode?'Films':'Other TV';
 let DATA=[], flat=[], lbi=0;
 function card(e){
